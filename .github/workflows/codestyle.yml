@@ -12,30 +12,27 @@ jobs:
   check-code-style:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.ref }}
           fetch-depth: 0
-      - id: detect
+
+      - name: Detect documentation-only changes
+        id: docs
         uses: ./.github/actions/detect-docs-only
-      - uses: actions/setup-python@v6
-        if: steps.detect.outputs.docs_only != 'true'
+
+      - name: Set up Python
+        if: steps.docs.outputs.docs_only != 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: '3.10'
-      - name: Cache Python dependencies
-        if: steps.detect.outputs.docs_only != 'true'
-        uses: actions/cache@v5
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-
-      - name: Install Dependencies for Python
-        if: steps.detect.outputs.docs_only != 'true'
+          python-version: "3.10"
+
+      - name: Install code style dependencies
+        if: steps.docs.outputs.docs_only != 'true'
         run: |
           python -m pip install --upgrade pip
-          pip install "clang-format==13.0.0"
-      - uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
-        if: steps.detect.outputs.docs_only != 'true'
-        with:
-          extra_args: '--all-files'
+          python -m pip install pre-commit clang-format==13.0.0
+
+      - name: Check code style
+        if: steps.docs.outputs.docs_only != 'true'
+        run: pre-commit run --all-files --show-diff-on-failure

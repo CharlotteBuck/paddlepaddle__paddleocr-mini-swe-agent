@@ -8,32 +8,53 @@ permissions:
   contents: write
 jobs:
   deploy:
+    name: Documentation Build and Publish
     runs-on: ubuntu-latest
+    env:
+      MKDOCS_GIT_COMMITTERS_APIKEY: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v6
-      - name: Configure Git Credentials
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Configure Git identity
         run: |
-          git config user.name github-actions[bot]
-          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-      - uses: actions/setup-python@v6
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: 3.x
-      - run: echo "cache_id=$(date --utc '+%V')" >> $GITHUB_ENV
-      - uses: actions/cache@v5
-        with:
-          key: mkdocs-material-${{ env.cache_id }}
-          path: .cache
-          restore-keys: |
-            mkdocs-material-
-      - run: pip install mike mkdocs-material jieba mkdocs-git-revision-date-localized-plugin mkdocs-git-committers-plugin-2 mkdocs-static-i18n markdown-callouts
-      - name: Check docs GitHub source links
-        run: python tools/check_docs_github_links.py --repo-slug PaddlePaddle/PaddleOCR --forbidden-ref main --forbidden-ref master
-      - name: Resolve docs GitHub source refs
-        run: python tools/resolve_doc_github_refs.py --placeholder '{{PADDLEOCR_GITHUB_REF}}' --source-ref "${REF_NAME}"
-        env:
-          REF_NAME: ${{ github.ref_name }}
-      - run: |
-          git fetch origin gh-pages --depth=1
-          mike deploy --push --update-aliases main latest
-        env:
-          DOCS_EDIT_URI: edit/${{ github.ref_name }}/docs/
+          python-version: "3.10"
+
+      - name: Install documentation dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install \
+            mkdocs \
+            mkdocs-material \
+            mike \
+            mkdocs-static-i18n \
+            mkdocs-git-committers-plugin-2 \
+            mkdocs-git-revision-date-localized-plugin
+
+      - name: Check documentation GitHub links
+        run: |
+          python tools/check_docs_github_links.py \
+            --repo-slug PaddlePaddle/PaddleOCR \
+            --forbidden-ref main \
+            --forbidden-ref master
+
+      - name: Resolve documentation source refs
+        run: |
+          python tools/resolve_doc_github_refs.py \
+            --placeholder '{{PADDLEOCR_GITHUB_REF}}' \
+            --source-ref "${{ github.ref_name }}"
+          sed -i "s#edit/main/docs/#edit/${{ github.ref_name }}/docs/#g" mkdocs.yml
+
+      - name: Fetch documentation publish branch
+        run: git fetch origin gh-pages --depth=1
+
+      - name: Build and publish documentation
+        run: mike deploy --push --update-aliases main latest
